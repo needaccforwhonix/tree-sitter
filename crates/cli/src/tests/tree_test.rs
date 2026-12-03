@@ -758,6 +758,54 @@ fn test_get_changed_ranges() {
     }
 }
 
+// NOTE: Because it involves error recovery, this test is sensitive to parse table layout and error
+// recovery mechanics. Debug carefully.
+#[test]
+fn test_get_changed_ranges_inside_rebuilt_subtree_with_error() {
+    // Inserting `r h` before the function changes how error recovery resolves its body: `if` is
+    // skipped as an identifier in the old tree and ends up as the keyword in the new one, inside a
+    // rebuilt `function_declaration` whose summary matches.
+    let mut source_code = b"\nfunc n(){a.r if\n}".to_vec();
+
+    let mut parser = Parser::new();
+    parser.set_language(&get_language("go")).unwrap();
+    let mut tree = parser.parse(&source_code, None).unwrap();
+    let if_start = index_of(&source_code, "if");
+    let if_node = tree
+        .root_node()
+        .descendant_for_byte_range(if_start, if_start + 2);
+    assert_eq!(if_node.unwrap().kind(), "identifier");
+
+    let edit = Edit {
+        position: 0,
+        deleted_length: 0,
+        inserted_text: b"r h".to_vec(),
+    };
+    let ranges = get_changed_ranges(&mut parser, &mut tree, &mut source_code, &edit);
+    let if_start = index_of(&source_code, "if");
+    let if_node = tree
+        .root_node()
+        .descendant_for_byte_range(if_start, if_start + 2);
+    assert_eq!(if_node.unwrap().kind(), "if");
+    assert_eq!(
+        ranges,
+        vec![
+            Range {
+                start_byte: 0,
+                end_byte: 4,
+                start_point: Point::new(0, 0),
+                end_point: Point::new(1, 0),
+            },
+            Range {
+                start_byte: if_start,
+                end_byte: if_start + 2,
+                start_point: Point::new(1, 13),
+                end_point: Point::new(1, 15),
+            },
+        ]
+    );
+}
+
 #[test]
 fn test_consistency_with_mid_codepoint_edit() {
     let mut parser = Parser::new();

@@ -392,7 +392,7 @@ function parseAnyOfPredicate(
       if (c.name === captureName) nodes.push(c.node.text);
     }
     if (nodes.length === 0) return !isPositive;
-    return nodes.every((text) => values.includes(text)) === isPositive;
+    return nodes.every((text) => values.includes(text) === isPositive);
   });
 }
 
@@ -714,6 +714,10 @@ export class Query {
     finalizer?.unregister(this);
     C._ts_query_delete(this[0]);
     this[0] = 0;
+  }
+
+  [Symbol.dispose](): void {
+    this.delete();
   }
 
   /**
